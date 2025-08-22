@@ -1,0 +1,110 @@
+module revmult_8bit(
+	output [15:0] q,
+	input [7:0] a, b
+);
+
+wire [7:0] bvfw, bvfx, bvfy, bvfz;
+wire [7:0] bme1x, bme1y, bme1w, bme1z;
+wire [7:0] bme2x, bme2y, bme2w, bme2z;
+wire [6:0] peresw, peresx, peresy; // One less bit for carry propagation
+wire [7:0] I0, I1;
+
+bvf_8bit BVF_GATE(bvfw, bvfx, bvfy, bvfz, b, 8'b0);
+assign I0 = bvfx;
+assign I1 = bvfz;
+
+generate
+    genvar i;
+    for (i = 0; i < 8; i = i + 1) begin : bme_stage1
+        bme_8bit BME1_GATE(bme1w[i], bme1x[i], bme1y[i], bme1z[i], a[i], bvfw[i], 1'b0, bvfy[i]);
+        assign q[i] = bme1x[i];
+    end
+endgenerate
+
+generate
+    genvar j;
+    for (j = 0; j < 8; j = j + 1) begin : bme_stage2
+        bme_8bit BME2_GATE(bme2w[j], bme2x[j], bme2y[j], bme2z[j], a[j], I0[j], 1'b0, I1[j]);
+    end
+endgenerate
+
+generate
+    genvar k;
+    for (k = 0; k < 7; k = k + 1) begin : peres_stage
+        peres_8bit PERES_GATE(peresw[k], peresx[k], peresy[k], bme1y[k], bme2x[k+1], 1'b0);
+        assign q[k+8] = peresx[k];
+    end
+endgenerate
+assign q[7] = bme1y[7];
+assign q[15] = bme2x[0];
+
+generate
+    genvar l;
+    for (l = 0; l < 8; l = l + 1) begin : cnot_stage
+        cnot_8bit CNOT_GATE(q[l+8], q[l+7], (l < 7) ? peresy[l] : 1'b0, bme2y[l]);
+    end
+endgenerate
+
+endmodule
+
+
+
+module hng_8bit(w, x, y, z, a, b, c, d);
+output [7:0] w, x, y, z;
+input [7:0] a, b, c, d;
+assign w = a;
+assign x = b;
+assign y = a ^ b ^ c;
+assign z = ((a ^ b) & c) ^ (a & b) ^ d;
+endmodule
+
+
+
+module bme_8bit(w, x, y, z, a, b, c, d);
+output [7:0] w, x, y, z;
+input [7:0] a, b, c, d;
+assign w = a;
+assign x = (a & b) ^ c;
+assign y = (a & d) ^ c;
+assign z = ((~a) & b) ^ c ^ d;
+endmodule
+
+
+
+module rmux1_8bit(w, x, y, a, b, c);
+output [7:0] w, x, y;
+input [7:0] a, b, c;
+assign w = a;
+assign x = ((~a) & b) | (a & c);
+assign y = ((~a) & c) | (a & (~b));
+endmodule
+
+
+
+module peres_8bit(w, x, y, a, b, c);
+output [7:0] w, x, y;
+input [7:0] a, b, c;
+assign w = a;
+assign x = a ^ b;
+assign y = (a & b) ^ c;
+endmodule
+
+
+
+module bvf_8bit(w, x, y, z, a, b);
+output [7:0] w, x, y, z;
+input [7:0] a, b;
+assign w = a;
+assign x = a ^ b;
+assign y = b;
+assign z = b ^ b; // Since the original used constants, we apply them element-wise
+endmodule
+
+
+
+module cnot_8bit(w, x, a, b);
+output [7:0] w, x;
+input [7:0] a, b;
+assign w = a;
+assign x = a ^ b;
+endmodule
